@@ -37,6 +37,7 @@ def main():
     parser.add_argument("--prefix", required=True, type=Path)
     parser.add_argument("--libdir", default="lib")
     parser.add_argument("--bindir", default="bin")
+    parser.add_argument("--shared-only", action="store_true")
     args = parser.parse_args()
     prefix = args.prefix.resolve()
     libdir = prefix / args.libdir
@@ -57,12 +58,18 @@ def main():
     compiler = shlex.split(os.environ.get("CC", "cc"))
     pkg_config = shlex.split(os.environ.get("PKG_CONFIG", "pkg-config"))
 
+    if args.shared_only and list(libdir.glob("libcurl-impersonate*.a")):
+        raise RuntimeError("Shared-only install contains a static libcurl archive")
+    private_libdir = libdir / "curl-impersonate"
+    if args.shared_only and private_libdir.exists():
+        raise RuntimeError("Shared-only install contains private static dependencies")
+
     with tempfile.TemporaryDirectory(prefix="curl-install-check-") as temporary:
         work = Path(temporary)
         source = work / "consumer.c"
         source.write_text(SOURCE)
         for interface in ("pkg-config", "curl-impersonate-config"):
-            for static in (False, True):
+            for static in ((False,) if args.shared_only else (False, True)):
                 if interface == "pkg-config":
                     command = pkg_config + ["--cflags", "--libs"]
                     if static:

@@ -85,6 +85,13 @@ linking, or ``curl-impersonate-config --cflags --static-libs`` for static linkin
 ``pkg-config --static --libs libcurl-impersonate`` includes static dependencies
 but does not force the linker to select the static libcurl archive.
 
+To build and install only the shared library, configure with
+``CMAKE_CONFIGURE_ARGS="-DCURL_IMPERSONATE_INSTALL_SHARED_ONLY=ON"``. The default
+continues to build and install both shared and static libraries. The shared-only
+mode omits the static dependency archives and is intended for distributions that
+package dependencies separately. Check this installation with
+``python3 tests/check_install.py --prefix /path/to/install --shared-only``.
+
 Static dependency archives are installed in ``lib/curl-impersonate`` so consumers
 continue to work after the build directory is removed. The metadata uses the
 configured ``CMAKE_INSTALL_LIBDIR`` and ``CMAKE_INSTALL_INCLUDEDIR`` when these

@@ -119,6 +119,9 @@ option(USE_LIBIDN2 "Build and use libidn2/libunistring for IDN support" ${_use_l
 option(CURL_SUBPROJECT_FORCE_OPENSSL_PATHS
   "Pass explicit OPENSSL_* paths to the curl subproject"
   ON)
+option(CURL_IMPERSONATE_INSTALL_SHARED_ONLY
+  "Build and install only the shared libcurl-impersonate library"
+  OFF)
 set(CURL_CA_BUNDLE "" CACHE STRING "CA bundle for curl ('auto', 'none', or full path)")
 set(CURL_CA_PATH "" CACHE STRING "CA directory for curl ('auto', 'none', or full path)")
 
@@ -499,12 +502,21 @@ else()
 endif()
 
 # Single curl build mode: produce shared+static libcurl and static curl binary.
-set(_curl_build_flags
-  -DBUILD_SHARED_LIBS=ON
-  -DBUILD_STATIC_LIBS=ON
-  -DBUILD_STATIC_CURL=ON
-  -DBUILD_CURL_EXE=ON
-)
+if(CURL_IMPERSONATE_INSTALL_SHARED_ONLY)
+  set(_curl_build_flags
+    -DBUILD_SHARED_LIBS=ON
+    -DBUILD_STATIC_LIBS=OFF
+    -DBUILD_STATIC_CURL=ON
+    -DBUILD_CURL_EXE=ON
+  )
+else()
+  set(_curl_build_flags
+    -DBUILD_SHARED_LIBS=ON
+    -DBUILD_STATIC_LIBS=ON
+    -DBUILD_STATIC_CURL=ON
+    -DBUILD_CURL_EXE=ON
+  )
+endif()
 
 set(_curl_ca_flags)
 if(NOT CURL_CA_BUNDLE STREQUAL "")
@@ -728,24 +740,40 @@ else()
   install(PROGRAMS "${DEPS_BUILD_DIR}/curl/src/curl-impersonate" DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 if(WIN32)
-  install(
-    DIRECTORY "${DEPS_BUILD_DIR}/curl/lib/"
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    FILES_MATCHING
-      PATTERN "CMakeFiles" EXCLUDE
+  if(CURL_IMPERSONATE_INSTALL_SHARED_ONLY)
+    set(_curl_install_patterns
+      PATTERN "libcurl-impersonate*.lib"
+      PATTERN "libcurl-impersonate*.dll"
+    )
+  else()
+    set(_curl_install_patterns
       PATTERN "libcurl-impersonate*.lib"
       PATTERN "libcurl-impersonate*.a"
       PATTERN "libcurl-impersonate*.dll"
-  )
+    )
+  endif()
+  install(DIRECTORY "${DEPS_BUILD_DIR}/curl/lib/"
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    FILES_MATCHING PATTERN "CMakeFiles" EXCLUDE ${_curl_install_patterns})
 else()
+  if(CURL_IMPERSONATE_INSTALL_SHARED_ONLY)
+    set(_curl_install_patterns
+      PATTERN "libcurl-impersonate*.so*"
+      PATTERN "libcurl-impersonate*.dylib*"
+    )
+  else()
+    set(_curl_install_patterns
+      PATTERN "libcurl-impersonate*.a"
+      PATTERN "libcurl-impersonate*.so*"
+      PATTERN "libcurl-impersonate*.dylib*"
+    )
+  endif()
   install(
     DIRECTORY "${DEPS_BUILD_DIR}/curl/lib/"
     DESTINATION ${CMAKE_INSTALL_LIBDIR}
     FILES_MATCHING
       PATTERN "CMakeFiles" EXCLUDE
-      PATTERN "libcurl-impersonate*.a"
-      PATTERN "libcurl-impersonate*.so*"
-      PATTERN "libcurl-impersonate*.dylib*"
+      ${_curl_install_patterns}
   )
 endif()
 install(
@@ -758,16 +786,18 @@ install(
   FILES "${CMAKE_SOURCE_DIR}/include/curl-impersonate/webcrypto.h"
   DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/curl-impersonate"
 )
-# Keep static dependencies private so they do not replace system libraries.
-install(
-  DIRECTORY "${DEPS_INSTALL_DIR}/lib/"
-  DESTINATION "${CMAKE_INSTALL_LIBDIR}/curl-impersonate"
-  FILES_MATCHING
-    PATTERN "*.a"
-    PATTERN "*.lib"
-    PATTERN "cmake" EXCLUDE
-    PATTERN "pkgconfig" EXCLUDE
-)
+if(NOT CURL_IMPERSONATE_INSTALL_SHARED_ONLY)
+  # Keep static dependencies private so they do not replace system libraries.
+  install(
+    DIRECTORY "${DEPS_INSTALL_DIR}/lib/"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/curl-impersonate"
+    FILES_MATCHING
+      PATTERN "*.a"
+      PATTERN "*.lib"
+      PATTERN "cmake" EXCLUDE
+      PATTERN "pkgconfig" EXCLUDE
+  )
+endif()
 configure_file(
   "${CMAKE_SOURCE_DIR}/cmake/PrepareInstallMetadata.cmake.in"
   "${CMAKE_BINARY_DIR}/PrepareInstallMetadata.cmake"
